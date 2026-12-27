@@ -40,8 +40,6 @@ func main() {
 		importLimitThousands     = flag.Uint("importLimitThousands", 10000, "Maximum number of allowed routes per session in thousands")
 	)
 
-	flag.Parse()
-
 	// Support environment variables
 	flag.VisitAll(func(f *flag.Flag) {
 		var env string
@@ -57,6 +55,8 @@ func main() {
 			}
 		}
 	})
+
+	flag.Parse()
 
 	conf := config.UserConfig{}
 	conf.RouteChangeCounter = int(*routeChangeCounter)
@@ -89,8 +89,8 @@ func main() {
 
 	var err error
 	conf.RouterID, err = netip.ParseAddr(*routerID)
-	if err != nil {
-		fmt.Println("Invalid Router ID:", err)
+	if err != nil || !conf.RouterID.Is4() {
+		fmt.Println("Invalid Router ID (must be an IPv4 address):", *routerID)
 		os.Exit(1)
 	}
 

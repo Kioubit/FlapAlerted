@@ -121,7 +121,7 @@ func parseCapabilityParameter(r io.Reader) (result CapabilityList, err error) {
 			t := HostnameCapability{}
 			readString := func() (string, error) {
 				var length uint8
-				if err := binary.Read(r, binary.BigEndian, &length); err != nil {
+				if err := binary.Read(cr, binary.BigEndian, &length); err != nil {
 					return "", err
 				}
 				buf := make([]byte, length)
@@ -166,6 +166,11 @@ func parseCapabilityParameter(r io.Reader) (result CapabilityList, err error) {
 			}
 			p.CapabilityValue = t
 		}
+
+		if _, err := io.Copy(io.Discard, cr); err != nil {
+			return result, err
+		}
+
 		result.List = append(result.List, p)
 	}
 

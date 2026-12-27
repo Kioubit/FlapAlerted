@@ -114,25 +114,18 @@ func parsePrefixList(r io.Reader, afi common.AFI, addPathEnabled bool) ([]prefix
 	return prefixList, nil
 }
 
-func (f pathAttributeFlags) isOptional() bool {
-	return isBitSet(byte(f), 1)
-}
-func (f pathAttributeFlags) isWellKnown() bool {
-	return !isBitSet(byte(f), 1)
-}
-func (f pathAttributeFlags) isTransitive() bool {
-	return !isBitSet(byte(f), 2)
-}
-func (f pathAttributeFlags) isPartial() bool {
-	return !isBitSet(byte(f), 3)
-}
-func (f pathAttributeFlags) isExtendedLength() bool {
-	return isBitSet(byte(f), 4)
-}
+func (f pathAttributeFlags) isOptional() bool       { return isBitSet(byte(f), 7) }
+func (f pathAttributeFlags) isWellKnown() bool      { return !f.isOptional() }
+func (f pathAttributeFlags) isTransitive() bool     { return isBitSet(byte(f), 6) }
+func (f pathAttributeFlags) isPartial() bool        { return isBitSet(byte(f), 5) }
+func (f pathAttributeFlags) isExtendedLength() bool { return isBitSet(byte(f), 4) }
 
 func parseMultiProtocolUnreachableNLRI(a pathAttribute, session *common.LocalSession) (pathAttributeBody, error) {
-	if !a.Flags.isWellKnown() {
-		return originAttribute{}, errors.New("well-known flag not set")
+	if !a.Flags.isOptional() {
+		return nil, errors.New("MP_*_NLRI attribute must be optional")
+	}
+	if a.Flags.isTransitive() {
+		return nil, errors.New("MP_*_NLRI attribute must be non-transitive")
 	}
 	r := bytes.NewReader(a.Body)
 	result := MPUnReachNLRI{}
@@ -156,8 +149,11 @@ func parseMultiProtocolUnreachableNLRI(a pathAttribute, session *common.LocalSes
 }
 
 func parseMultiProtocolReachableNLRI(a pathAttribute, session *common.LocalSession) (pathAttributeBody, error) {
-	if !a.Flags.isWellKnown() {
-		return nil, errors.New("well-known flag not set")
+	if !a.Flags.isOptional() {
+		return nil, errors.New("MP_*_NLRI attribute must be optional")
+	}
+	if a.Flags.isTransitive() {
+		return nil, errors.New("MP_*_NLRI attribute must be non-transitive")
 	}
 	r := bytes.NewReader(a.Body)
 	result := MPReachNLRI{}
@@ -360,7 +356,7 @@ func (p prefix) ToNetCidr() netip.Prefix {
 		var addrBytes [16]byte
 		copy(addrBytes[:], p.Prefix)
 		addr := netip.AddrFrom16(addrBytes)
-		return netip.PrefixFrom(addr, int(p.LengthBits))
+		return netip.PrefixFrom(addr, int(p.LengthBits)).Masked()
 	case common.AFI4:
 		if len(p.Prefix) > 4 {
 			return netip.MustParsePrefix("0.0.0.0/0")
@@ -368,7 +364,7 @@ func (p prefix) ToNetCidr() netip.Prefix {
 		var addrBytes [4]byte
 		copy(addrBytes[:], p.Prefix)
 		addr := netip.AddrFrom4(addrBytes)
-		return netip.PrefixFrom(addr, int(p.LengthBits))
+		return netip.PrefixFrom(addr, int(p.LengthBits)).Masked()
 	}
 	return netip.MustParsePrefix("::/0")
 }

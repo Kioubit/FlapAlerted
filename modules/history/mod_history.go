@@ -6,12 +6,12 @@ import (
 	"FlapAlerted/analyze"
 	"FlapAlerted/monitor"
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -116,55 +116,88 @@ func (m *Module) saveToDisk(f analyze.FlapEvent) {
 	path := filepath.Join(*historyDir, filename)
 	logger := m.logger.With("path", path)
 
-	var avgChangeRate60 = math.NaN()
+	meta := monitor.HistoricalEventMeta{}
+
 	if n := len(f.RateSecHistory); n > 0 {
-		var rsSum uint32
+		var rsSum uint64
 		for _, rs := range f.RateSecHistory {
-			rsSum += uint32(rs)
+			if rs > 0 {
+				rsSum += uint64(rs)
+			}
 		}
-		avgChangeRate60 = float64(rsSum) / float64(n)
+		v := float64(rsSum) / float64(n)
+		meta.AvgChangeRate60 = &v
 	}
 
-	var avgRate float64
-	duration := now - f.FirstSeen
-	if duration > 0 {
-		avgRate = float64(f.TotalPathChanges) / float64(duration)
-	} else {
-		avgRate = math.NaN()
+	if duration := now - f.FirstSeen; duration > 0 {
+		v := float64(f.TotalPathChanges) / float64(duration)
+		meta.AvgChangeRate = &v
 	}
 
-	header := monitor.HistoricalEventMeta{
-		AvgChangeRate60: avgChangeRate60,
-		AvgChangeRate:   avgRate,
-	}
-
-	var success = false
-
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		logger.Error("failed to open file to write", "error", err)
-		return
-	}
-	defer func() {
-		_ = file.Close()
-		if !success {
-			_ = os.Remove(path)
-		}
-	}()
-
-	enc := json.NewEncoder(file)
-
-	if err = enc.Encode(header); err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	if err := enc.Encode(meta); err != nil {
 		logger.Error("failed to marshal event header", "error", err)
 		return
 	}
-
-	if err = enc.Encode(f); err != nil {
+	if err := enc.Encode(f); err != nil {
 		logger.Error("failed to marshal event", "error", err)
 		return
 	}
 
-	success = true
+	if err := writeFileAtomic(path, buf.Bytes()); err != nil {
+		logger.Error("failed to write event file", "error", err)
+	}
+}
+
+func writeFileAtomic(path string, data []byte) (err error) {
+	tmpPath := path + ".tmp"
+
+	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
+}
+
+func (m *Module) cleanupOrphanedTempFiles(files []os.DirEntry) {
+	const tempFileGrace = 10 * time.Minute
+	now := time.Now()
+	for _, f := range files {
+		if f.IsDir() || !strings.HasSuffix(f.Name(), ".tmp") {
+			continue
+		}
+		info, err := f.Info()
+		if err != nil {
+			continue
+		}
+		if now.Sub(info.ModTime()) < tempFileGrace {
+			continue
+		}
+		path := filepath.Join(*historyDir, f.Name())
+		if err := os.Remove(path); err != nil {
+			m.logger.Warn("failed to remove orphaned temp file", "path", path, "error", err)
+			continue
+		}
+		m.logger.Debug("removed orphaned temp file", "path", path)
+	}
 }
 
 // GetHistoricalEventList implements HistoryProvider
@@ -311,6 +344,8 @@ func (m *Module) rotate() {
 		return
 	}
 
+	m.cleanupOrphanedTempFiles(files)
+
 	now := time.Now()
 	cutoff := now.Add(-*historyMaxAge).Unix()
 	var remainingFiles []os.DirEntry
@@ -338,17 +373,12 @@ func (m *Module) rotate() {
 	if len(remainingFiles) > *historyMaxFiles {
 		// Sort by time ascending (oldest first)
 		sort.Slice(remainingFiles, func(i, j int) bool {
-			keyI, errI := m.filenameToKey(remainingFiles[i].Name())
-			if errI != nil {
-				return true
+			ki, errI := m.filenameToKey(remainingFiles[i].Name())
+			kj, errJ := m.filenameToKey(remainingFiles[j].Name())
+			if errI != nil || errJ != nil {
+				return remainingFiles[i].Name() < remainingFiles[j].Name()
 			}
-
-			keyJ, errJ := m.filenameToKey(remainingFiles[j].Name())
-			if errJ != nil {
-				return false
-			}
-
-			return keyI.Timestamp < keyJ.Timestamp
+			return ki.Timestamp < kj.Timestamp
 		})
 
 		toDelete := len(remainingFiles) - *historyMaxFiles

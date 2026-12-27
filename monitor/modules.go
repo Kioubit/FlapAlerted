@@ -127,8 +127,8 @@ type HistoricalEventKey struct {
 }
 
 type HistoricalEventMeta struct {
-	AvgChangeRate   float64
-	AvgChangeRate60 float64
+	AvgChangeRate   *float64
+	AvgChangeRate60 *float64
 }
 
 type HistoricalEvent struct {

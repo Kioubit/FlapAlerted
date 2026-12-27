@@ -34,8 +34,12 @@ func (m *Module) Name() string {
 }
 
 func (m *Module) OnStart(ctx context.Context, wg *sync.WaitGroup, logger *slog.Logger) bool {
-	if *collectorEndpoint == "" && *collectorInstanceName == "" {
+	if *collectorEndpoint == "" {
 		return false
+	}
+	if *collectorInstanceName == "" {
+		m.logger = logger
+		m.logger.Warn("collectorEndpoint set but collectorInstanceName is empty")
 	}
 
 	m.logger = logger
@@ -84,7 +88,8 @@ func (m *Module) connectAndListen(ctx context.Context, cancel context.CancelFunc
 		}
 
 		if *useTLS {
-			tlsConn := tls.Server(conn, &tls.Config{})
+			host, _, err := net.SplitHostPort(*collectorEndpoint)
+			tlsConn := tls.Client(conn, &tls.Config{ServerName: host})
 			err = tlsConn.Handshake()
 			if err != nil {
 				m.logger.Error("TLS handshake failed", "error", err)
@@ -167,7 +172,11 @@ func handleConnection(ctx context.Context, cancel context.CancelFunc, logger *sl
 		}
 
 		if commandCount >= maxCommandsPerMinute {
-			time.Sleep(5 * time.Minute)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(5 * time.Minute):
+			}
 			return errors.New("rate limit exceeded")
 		}
 		commandCount++

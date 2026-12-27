@@ -872,7 +872,7 @@ const historicalDialogOpenBtn = document.getElementById('viewHistoricalEvents');
                 dateTd.textContent = formatTimestamp(Timestamp);
 
                 const avgChangeRateTd = document.createElement('td');
-                avgChangeRateTd.textContent = AvgChangeRate.toFixed(2);
+                avgChangeRateTd.textContent = AvgChangeRate == null ? ".." : AvgChangeRate.toFixed(2);
 
                 const actionTd = document.createElement('td');
 

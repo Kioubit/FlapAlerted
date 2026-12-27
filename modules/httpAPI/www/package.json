@@ -2,12 +2,12 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "chart.js": "4.5.1",
+    "chart.js": "4.6.4",
     "chartjs-adapter-date-fns": "3.0.0",
     "justgage": "2.0.1"
   },
   "devDependencies": {
-    "vite": "8.3.1"
+    "vite": "8.4.6"
   },
   "scripts": {
     "dev": "vite",
