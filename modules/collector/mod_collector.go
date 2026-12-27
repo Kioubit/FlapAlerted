@@ -89,6 +89,10 @@ func (m *Module) connectAndListen(ctx context.Context, cancel context.CancelFunc
 
 		if *useTLS {
 			host, _, err := net.SplitHostPort(*collectorEndpoint)
+			if err != nil {
+				m.logger.Error("Invalid collector endpoint", "endpoint", *collectorEndpoint, "error", err)
+				return
+			}
 			tlsConn := tls.Client(conn, &tls.Config{ServerName: host})
 			err = tlsConn.Handshake()
 			if err != nil {
