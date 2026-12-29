@@ -116,7 +116,7 @@ const dataRouteChange = {
             data: []
         },
         {
-            label: "Total Changes (listed prefixes)",
+            label: "From listed prefixes",
             stack: "listed",
             fill: false,
             borderDash: [6, 4],
@@ -131,6 +131,20 @@ const dataRouteChange = {
         }
     ]
 };
+
+const defaultLegendLabels = Chart.defaults.plugins.legend.labels.generateLabels;
+
+function generateRouteLegendLabels(chart) {
+    return defaultLegendLabels(chart).map((item) => {
+        const isLine = chart.data.datasets[item.datasetIndex].stack === "listed";
+
+        return {
+            ...item,                                   // colors, hidden, order: unchanged
+            pointStyle: isLine ? "line" : "rect",
+            lineWidth: isLine ? 2 : item.lineWidth,    // match dataset borderWidth: 2
+        };
+    });
+}
 
 const ctxFlapCount = document.getElementById("chartFlapCount").getContext("2d");
 const ctxRoute = document.getElementById("chartRoute").getContext("2d");
