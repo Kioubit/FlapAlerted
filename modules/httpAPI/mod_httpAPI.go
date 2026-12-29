@@ -36,6 +36,7 @@ var (
 	gageMaxValue           = flag.Uint("httpGageMaxValue", 400, "HTTP dashboard Gage max value")
 	gageDisableDynamic     = flag.Bool("httpGageDisableDynamic", false, "Disable dynamic Gage max value based on session count")
 	maxUserDefinedMonitors = flag.Uint("httpMaxUserDefined", 5, "Maximum number of user-defined tracked prefixes. Use zero to disable")
+	maxStreams             = flag.Uint("httpMaxStreams", 500, "Maximum number of open dashboard statistics streams. Use zero for no limit")
 	explorerURLASN         = flag.String("httpASNExplorerURL", "", "URL template for an external ASN lookup explorer. '{asn}' is replaced with the ASN. Empty to disable")
 )
 
@@ -115,6 +116,7 @@ func (m *Module) startHTTPServer(ctx context.Context) {
 	s := &http.Server{
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       20 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 		Handler:           mux,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}

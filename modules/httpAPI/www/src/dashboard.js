@@ -612,6 +612,12 @@ function getStats() {
     evtSource.addEventListener("c", (event) => {
         dataUpdate(event, false);
     });
+    evtSource.addEventListener("err", (event) => {
+        evtSource.close();
+        loadingScreen.classList.add("d-none");
+        handleConnectionLost(true, event.data || "A server error occurred");
+        console.log(event.data);
+    });
 
     const dataIntervalSec = 5;
     const avgArray = [];
@@ -697,9 +703,12 @@ function getStats() {
     };
 }
 
-function handleConnectionLost(lost) {
+function handleConnectionLost(lost, message) {
     const lostErrorElem = document.getElementById("connectionLost");
     if (lost) {
+        if (message !== undefined) {
+            lostErrorElem.textContent = message;
+        }
         lostErrorElem.classList.remove("d-none");
     } else {
         lostErrorElem.classList.add("d-none");
